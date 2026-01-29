@@ -4,9 +4,11 @@ import { AdminStats } from './AdminStats';
 export const AdminLogin = ({ onLogin }) => {
     const [credentials, setCredentials] = useState({ username: '', password: '' });
 
+    const users = [{ username: "menna", password: "1" }, { username: "mostafaesmail", password: "1" }, { username: "mohamedmagdy", password: "1" }, { username: "medosmagdy", password: "123456" }]
+
     const handleSubmit = (e) => {
         e.preventDefault();
-        if (credentials.username === 'medosmagdy' && credentials.password === '123456') {
+        if (users.map((item, i) => { credentials.username === users[i].username && credentials.password === users[i].password })) {
             onLogin(true);
         } else {
             alert('بيانات الدخول غير صحيحة');

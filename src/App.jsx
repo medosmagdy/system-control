@@ -5,6 +5,7 @@ import { RecordsSheet } from './components/RecordsSheet';
 import { AdminLogin } from './components/AdminLogin';
 import { Layout } from './components/Layout';
 import { AdminStats } from './components/AdminStats';
+import { UserLogin } from './components/UserLogin';
 
 const SECTIONS = [
   { id: 'fish', name: 'السمك', icon: '🐟' },
@@ -19,50 +20,45 @@ const SECTIONS = [
 
 const BRANCHES = ["الحجاز", "سفنكس", "الدقي", "الكيت كات", "الحكمة", "المعادي 1", "المعادي 2", "دارك المعادي", "زايد", "مول العرب", "سوديك", "دريم", "حسنين هيكل", "التجمع", "مكرم", "سوديك إيست", "واتر واي", "سيتي ستارز", "روكسي", "الشروق", "شيراتون", "ديستركت", "دارك زايد", "هايد بارك", "المخازن المركزية"];
 
-const DOCTORS = ["د. عبدالهادي محمد",
-  "م. مصطفي علي",
-  "م. خالد بدر",
-  "د. ماجد عبدالفتاح",
-  "د. محمد سعيد",
-  "د. محمود رضوان",
-  "د. مصطفي اسماعيل",
-  "د. محمد حسن",
-  "د. محمد عثمان",
-  "د. محمد عماد",
-  "د. ابو بكر محمد",
-  "د. منه الله حمدي",
-  "د. احمد علي",
-  "د. محمد مجدي",
-  "د. انس فوزي",
-  "د. عبدالرحمن سامي",
-  "د. مهند ابمن",
-  "د. أحمد جاسر",
-  "د. مصطفي حمدي",
-  "د. آميرة السيد",
-  "د. عبدالمنعم عماد"];
+const DOCTORS = ["د. عبدالهادي محمد", "م. مصطفي علي", "م. خالد بدر", "د. ماجد عبدالفتاح", "د. محمد سعيد", "د. محمود رضوان", "د. مصطفي اسماعيل", "د. محمد حسن", "د. محمد عثمان", "د. محمد عماد", "د. ابو بكر محمد", "د. منه الله حمدي", "د. احمد علي", "د. محمد مجدي", "د. انس فوزي", "د. عبدالرحمن سامي", "د. مهند ابمن", "د. أحمد جاسر", "د. مصطفي حمدي", "د. آميرة السيد", "د. عبدالمنعم عماد"];
 
 function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [activeTab, setActiveTab] = useState('all');
   const [records, setRecords] = useState([]);
   const [editingIndex, setEditingIndex] = useState(null);
   const [tempEditData, setTempEditData] = useState(null);
+  const [filterDate, setFilterDate] = useState(new Date().toISOString().split('T')[0]);
 
   useEffect(() => {
     const saved = localStorage.getItem('inspection_data');
     if (saved) setRecords(JSON.parse(saved));
   }, []);
 
-  const saveToLocal = (newRecords) => {
-    setRecords(newRecords);
-    localStorage.setItem('inspection_data', JSON.stringify(newRecords));
+  const saveToLocal = (formData) => {
+    const reportId = Date.now();
+    // تفكيك الملاحظات: كل ملاحظة هتبقى سجل مستقل عشان تروح قسمها
+    const newEntries = formData.notes.map(note => ({
+      reportId: reportId,
+      doctorName: formData.doctorName,
+      branchName: formData.branchName,
+      date: formData.date,
+      sectionId: note.sectionId,
+      text: note.text
+    }));
+
+    const updatedRecords = [...records, ...newEntries];
+    setRecords(updatedRecords);
+    localStorage.setItem('inspection_data', JSON.stringify(updatedRecords));
   };
 
   const handleDelete = (index) => {
     if (window.confirm('مسح السجل؟')) {
       const updated = records.filter((_, i) => i !== index);
-      saveToLocal(updated);
+      setRecords(updated);
+      localStorage.setItem('inspection_data', JSON.stringify(updated));
     }
   };
 
@@ -74,9 +70,14 @@ function App() {
   const handleSaveEdit = () => {
     const updated = [...records];
     updated[editingIndex] = tempEditData;
-    saveToLocal(updated);
+    setRecords(updated);
+    localStorage.setItem('inspection_data', JSON.stringify(updated));
     setEditingIndex(null);
   };
+
+  if (!isAuthenticated) {
+    return <UserLogin onLogin={setIsAuthenticated} />;
+  }
 
   return (
     <div className="container-fluid py-4" dir="rtl">
@@ -96,26 +97,48 @@ function App() {
           {showLogin && !isAdmin && <AdminLogin onLogin={(val) => { setIsAdmin(val); setShowLogin(false); }} />}
           {isAdmin && <AdminStats records={records} sections={SECTIONS} branches={BRANCHES} doctors={DOCTORS} />}
 
-          {activeTab !== 'all' ? (
-            <SectionForm
-              section={SECTIONS.find(s => s.id === activeTab)}
-              onSave={(data) => saveToLocal([...records, { ...data, sectionId: activeTab }])}
-              branches={BRANCHES}
-              doctors={DOCTORS}
-            />
-          ) : (
-            <div className="alert alert-primary text-center shadow-sm">اختر قسماً للبدء</div>
-          )}
+          <SectionForm
+            section={activeTab === 'all' ? null : SECTIONS.find(s => s.id === activeTab)}
+            onSave={saveToLocal}
+            branches={BRANCHES}
+            doctors={DOCTORS}
+            sections={SECTIONS}
+          />
 
-          <RecordsSheet records={records} activeTab={activeTab} isAdmin={isAdmin} sections={SECTIONS} onDelete={handleDelete} onEdit={handleEditClick} />
+
+          <div className="d-flex justify-content-between align-items-center mb-3 bg-white p-3 rounded shadow-sm border-start border-4 border-info mt-4">
+            <div className="d-flex align-items-center gap-2">
+              <span style={{ fontSize: '20px' }}>📅</span>
+              <h5 className="m-0 fw-bold text-secondary">تاريخ العرض:</h5>
+            </div>
+            <div className="d-flex gap-2 align-items-center">
+              <input
+                type="date"
+                className="form-control w-auto shadow-sm border-primary fw-bold text-primary text-center"
+                value={filterDate}
+                onChange={(e) => setFilterDate(e.target.value)}
+              />
+              {filterDate && (
+                <button
+                  className="btn btn-outline-secondary btn-sm shadow-sm"
+                  onClick={() => setFilterDate('')} // بيمسح التاريخ عشان يعرض كله
+                >
+                  عرض كل الأيام 🔄
+                </button>
+              )}
+            </div>
+          </div>
+
+
+          <RecordsSheet records={records} activeTab={activeTab} isAdmin={isAdmin} sections={SECTIONS} onDelete={handleDelete} onEdit={handleEditClick} filterDate={filterDate} />
         </div>
       </div>
 
       {editingIndex !== null && (
         <div className="modal d-block shadow" style={{ background: 'rgba(0,0,0,0.7)' }} dir="rtl">
-          <div className="modal-dialog modal-lg">
+          <div className="modal-dialog modal-lg border-0 shadow-lg">
             <div className="modal-content border-0">
-              <div className="modal-header bg-warning fw-bold text-dark">تعديل سجل {SECTIONS.find(s => s.id === tempEditData.sectionId)?.name}</div>
+              <div className="modal-header bg-warning fw-bold text-dark">تعديل الملاحظة</div>
               <div className="modal-body p-4">
                 <div className="row g-2 mb-3">
                   <div className="col-4">
@@ -134,18 +157,12 @@ function App() {
                   </div>
                   <div className="col-4"><label className="small">التاريخ</label><input type="date" className="form-control shadow-sm" value={tempEditData.date} onChange={(e) => setTempEditData({ ...tempEditData, date: e.target.value })} /></div>
                 </div>
-                <h6>الملاحظات:</h6>
-                {tempEditData.notes.map((n, i) => (
-                  <textarea key={i} className="form-control mb-2 shadow-sm" value={n.text} onChange={(e) => {
-                    const newNotes = [...tempEditData.notes];
-                    newNotes[i].text = e.target.value;
-                    setTempEditData({ ...tempEditData, notes: newNotes });
-                  }} />
-                ))}
+                <h6>الملاحظة:</h6>
+                <textarea className="form-control mb-2 shadow-sm" value={tempEditData.text} onChange={(e) => setTempEditData({ ...tempEditData, text: e.target.value })} />
               </div>
               <div className="modal-footer bg-light">
-                <button className="btn btn-secondary" onClick={() => setEditingIndex(null)}>إلغاء</button>
-                <button className="btn btn-success px-4" onClick={handleSaveEdit}>حفظ التغييرات</button>
+                <button className="btn btn-secondary shadow-sm" onClick={() => setEditingIndex(null)}>إلغاء</button>
+                <button className="btn btn-success px-4 shadow-sm" onClick={handleSaveEdit}>حفظ التغييرات</button>
               </div>
             </div>
           </div>
